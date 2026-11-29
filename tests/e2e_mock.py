@@ -57,7 +57,16 @@ async def main() -> None:
         print("  资格:", result.get("qualification"))
         assert result["success"] and result["verdict"]["sportStatus"] == "1", "端到端未通过"
         assert result["qualification"]["isValid"] == 1
-        print("\n✅ 端到端验证通过：签名/加密/轨迹/提交/判定全部正确")
+
+        from mock_server import RECORDS
+
+        risk = RECORDS["MOCK-REC"]["risk_fields"]
+        print("\n风控字段校验（模拟服务端解出来的）:")
+        for key, value in risk.items():
+            print(f"  {key}: {value}")
+        if RECORDS["MOCK-REC"]["problems"]:
+            raise AssertionError(f"风控字段缺失: {RECORDS['MOCK-REC']['problems']}")
+        print("\n✅ 端到端验证通过：签名/加密/风控字段/轨迹/提交/判定全部正确")
     finally:
         server.stop()
 

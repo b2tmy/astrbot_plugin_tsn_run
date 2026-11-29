@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from . import payload as payload_mod
 from .path_synth import describe as describe_path
 from .path_synth import synth_loop
-from .sdk import TsnClient, TsnError
+from .sdk import APP_VERSION_NAME, TsnClient, TsnError, build_environment
 from .track import allocate_buckets, build_track, point_list_distance, to_legacy_points
 
 PUBLIC_RUN_TYPE = {"morning": 2, "sun": 1, "freedom": 0}
@@ -335,6 +335,9 @@ class TsnService:
             ok_points = self._ok_point_list(setting, start_time, end_time)
             point_list = setting.get("list") or []
             sport_range = f"{distance_m / 1000:.2f}"
+            environment_payload = build_environment(client.device_id, client.abis)
+            # 字段类型必须和官方 App 一致：isFaceStatus/limitStepFrequency 是字符串，
+            # limitSpeed/limitStride 保留一位小数，environment 是嵌套对象不是字符串。
             api_payload = {
                 "sportType": run_type_int,
                 "startTime": start_time,
@@ -343,21 +346,23 @@ class TsnService:
                 "sportRange": sport_range,
                 "speed": _pace(used_s, distance_m),
                 "avgSpeed": str(round(distance_m / used_s * 3.6, 2)) if used_s else "0",
+                "appVersion": APP_VERSION_NAME,
                 "gitudeLatitude": _json(points),
                 "stepNumbers": _json(buckets),
                 "isSequencePoint": "0",
                 "pointList": _json(point_list),
                 "okPointList": _json(ok_points),
-                "isFaceStatus": 1 if face_required else 0,
+                "isFaceStatus": str(1 if face_required else 0),
                 "uploadType": 0,
                 "identify": str(setting["identify"]),
                 "geofence": _json(setting.get("geofence")),
-                "limitSpeed": setting.get("limitSpeed") or 8.0,
-                "limitStride": setting.get("endStride") or 1.4,
-                "limitStepFrequency": setting.get("endLimitStepFrequency") or 240,
+                "limitSpeed": f"{float(setting.get('limitSpeed') or 8.0):.1f}",
+                "limitStride": f"{float(setting.get('endStride') or 1.4):.1f}",
+                "limitStepFrequency": str(setting.get("endLimitStepFrequency") or 240),
                 "gpsDistance": sport_range,
                 "d": extras["d"], "f": extras["f"], "m": extras["m"], "h": extras["h"],
                 "isValid": extras["isValid"],
+                "environment": environment_payload,
             }
             if "remarkId" in extras:
                 api_payload["remarkId"] = extras["remarkId"]

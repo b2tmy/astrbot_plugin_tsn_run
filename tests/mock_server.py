@@ -98,20 +98,77 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self._send({"code": 1, "msg": f"解码失败: {exc}"}, 200)
                 return
+
+            # ---- 风控字段校验：缺任何一个都判不合格 ----
+            problems = []
+            env = data.get("environment")
+            if not isinstance(env, dict):
+                problems.append("environment 缺失或不是对象")
+            else:
+                for key in ("deviceId", "oppo", "safe"):
+                    if key not in env:
+                        problems.append(f"environment.{key} 缺失")
+                if isinstance(env.get("oppo"), str):
+                    oppo = json.loads(env["oppo"])
+                    expected = hashlib.md5(json.dumps(
+                        {k: v for k, v in oppo.items() if k != "checksum"},
+                        separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+                    if oppo.get("checksum") != expected:
+                        problems.append("oppo.checksum 校验不通过")
+                    if oppo.get("nonce") in (None, ""):
+                        problems.append("oppo.nonce 缺失")
+                    dirty = [k for k in ("root", "xposed", "emulator", "frida", "hook", "ptrace",
+                                         "proxy", "vpn", "breakpoint")
+                             if oppo.get(k, {}).get("result") != "false"]
+                    if dirty:
+                        problems.append(f"环境项被标为异常: {dirty}")
+                else:
+                    problems.append("environment.oppo 应为 JSON 字符串")
+                if isinstance(env.get("safe"), str):
+                    safe = json.loads(env["safe"])
+                    if safe.get("root") != "false" or safe.get("emulator") != "false":
+                        problems.append("safe 里 root/emulator 不是 false")
+                    if not safe.get("supported_abis"):
+                        problems.append("safe.supported_abis 缺失")
+                else:
+                    problems.append("environment.safe 应为 JSON 字符串")
+            if data.get("appVersion") != "2.0.26":
+                problems.append(f"appVersion 异常: {data.get('appVersion')}")
+            if not isinstance(data.get("isFaceStatus"), str):
+                problems.append("isFaceStatus 应为字符串")
+            for key in ("d", "f", "m", "h"):
+                if key not in data:
+                    problems.append(f"风险计数 {key} 缺失")
+            if "v" not in data:
+                problems.append("v（App 签名哈希）缺失")
+
             points = json.loads(data.get("gitudeLatitude") or "[]")
             buckets = json.loads(data.get("stepNumbers") or "[]")
             distance = float(data.get("sportRange") or 0) * 1000
             elapsed = float(data.get("sportTime") or 0)
             steps = sum(buckets)
-            ok = (elapsed >= SETTING["startQualifiedTime"] * 60 and elapsed <= SETTING["endQualifiedTime"] * 60
-                  and distance >= SETTING["totalRange"] * 1000 and steps >= SETTING["step"])
+            ok = (not problems
+                  and elapsed >= SETTING["startQualifiedTime"] * 60
+                  and elapsed <= SETTING["endQualifiedTime"] * 60
+                  and distance >= SETTING["totalRange"] * 1000
+                  and steps >= SETTING["step"])
             RECORDS["MOCK-REC"] = {
                 "sportStatus": "1" if ok else "2",
-                "remark": "模拟服务端：合格" if ok else "模拟服务端：不合格",
+                "remark": "模拟服务端：合格" if ok else f"模拟服务端：{'；'.join(problems) or '不合格'}",
                 "distance": distance, "elapsed": elapsed, "steps": steps,
                 "points": len(points), "isValid": data.get("isValid"),
+                "risk_fields": {
+                    "environment": isinstance(env, dict),
+                    "oppo_checksum": not any("checksum" in p for p in problems),
+                    "clean_env": not any("环境项" in p for p in problems),
+                    "appVersion": data.get("appVersion"),
+                    "d/f/m/h": [data.get("d"), data.get("f"), data.get("m"), data.get("h")],
+                    "v": bool(data.get("v")),
+                },
+                "problems": problems,
             }
-            self._send({"code": 0, "msg": None, "data": {"ok": True}, "exerciseRecordId": "MOCK-REC"})
+            self._send({"code": 0, "msg": None, "data": {"ok": ok},
+                        "exerciseRecordId": "MOCK-REC"})
             return
 
         self._send({"code": 1, "msg": f"未实现: {path}"}, 404)

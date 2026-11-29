@@ -156,10 +156,29 @@ python tests/live_probe.py <学校代码> <refresh_token>
 
 | 模块 | 作用 |
 | --- | --- |
-| `tsn_mod/sdk.py` | 签名（appId/appSecret 二次哈希 + AES-CBC + MD5）、AES-ECB 参数加密、RSA 传 key |
+| `tsn_mod/sdk.py` | 签名（appId/appSecret 二次哈希 + AES-CBC + MD5）、AES-ECB 参数加密、RSA 传 key、风控字段 |
 | `tsn_mod/track.py` | 沿折线重采样、速度抖动、60 秒步数分桶、生成 `a/c/e/i/l/o/s/t` 轨迹 |
 | `tsn_mod/payload.py` | 时长窗口、步幅反推、合格性判定 |
 | `tsn_mod/path_synth.py` | 椭圆/圆角矩形环线合成 + GPS 抖动 |
 | `tsn_mod/service.py` | 一次跑步的完整编排 |
 | `tsn_mod/scheduler.py` | 每日时间槽与重试 |
 | `store.py` | 账号与通知目标存储（JSON，原子写） |
+
+### 风控字段（和官方 App 逐字段对齐）
+
+提交 `addExerciseRecord` 时共 37 个字段，与 App 2.0.26 完全一致，不多不少。其中风控相关的是：
+
+| 字段 | 内容 | 插件怎么生成 |
+| --- | --- | --- |
+| `environment` | 嵌套对象 `{deviceId, oppo, safe}` | `sdk.build_environment()` |
+| `environment.oppo` | JSON 字符串：`auth` + 11 项检测（root/selinux/xposed/proxy/vpn/separation/emulator/ptrace/frida/hook/breakpoint）+ `nonce` + `timestamp` + `checksum` | 全部报 `false`，`checksum = md5(去掉 checksum 后的紧凑 JSON)` |
+| `environment.safe` | JSON 字符串：`sign/root/emulator/hook/debug/breakpoint` + `supported_abis` | `sign=true`，其余 `false`，abis 取设备指纹 |
+| `d` | 开发者模式 + 离线次数 | `0` |
+| `f` / `m` / `h` | 轨迹点风险位聚合（假定位/模拟器/hook） | `0`，因为逐点没有风险位 |
+| `isValid` | 三项合格线判定 | 本地按 setting 算，提交前若不为 1 直接放弃 |
+| `v` | App 签名哈希 | 内置常量，经会话 AES 加密后放进 `param` |
+| `signatureMD5` | 安装包签名 MD5 | 请求公共字段里的常量 |
+
+字段类型也按 App 来：`isFaceStatus`、`limitStepFrequency` 是字符串，`limitSpeed`/`limitStride` 是一位小数串，`uploadType` 是整数。
+
+本地模拟服务端 `tests/mock_server.py` 会**真的校验**这些字段（oppo checksum 重算、检测项是否全 false、`v` 是否存在），缺任何一个都判不合格——所以 `tests/e2e_mock.py` 跑通就等于风控字段是对的。

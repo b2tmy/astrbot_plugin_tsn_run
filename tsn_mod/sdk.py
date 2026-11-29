@@ -57,9 +57,13 @@ def _auth_info(params: Dict[str, Any]) -> str:
     return "&".join(parts)
 
 
-def _environment(device_id: str, abis: str) -> Dict[str, str]:
-    """环境指纹。这里报"干净机"，和未 root 的手机一致。"""
-    oppo = {"auth": "success"}
+def build_environment(device_id: str, abis: str) -> Dict[str, Any]:
+    """环境指纹（风控字段）。
+
+    官方 App 把 OPPO 检测器的 11 项结果塞进 oppo（带 nonce/timestamp/checksum），
+    再给一个 safe 摘要。这里报"干净机"：未 root、非模拟器、无 hook、无调试。
+    """
+    oppo: Dict[str, Any] = {"auth": "success"}
     for name in ("root", "selinux", "xposed", "proxy", "vpn", "separation", "emulator",
                  "ptrace", "frida", "hook", "breakpoint"):
         entry: Dict[str, Any] = {"result": "false"}
@@ -77,6 +81,10 @@ def _environment(device_id: str, abis: str) -> Dict[str, str]:
         "oppo": json.dumps(oppo, separators=(",", ":"), ensure_ascii=False),
         "safe": json.dumps(safe, separators=(",", ":"), ensure_ascii=False),
     }
+
+
+# 兼容旧名字
+_environment = build_environment
 
 
 class TsnClient:
@@ -309,7 +317,7 @@ class TsnClient:
             "coordinates": coordinates,
             "timeStamp": timestamp,
             "exception": "0",
-            "environment": json.dumps(_environment(self.device_id, self.abis), ensure_ascii=False),
+            "environment": build_environment(self.device_id, self.abis),
         }
         params = self.v2_base
         params.update(data)
