@@ -74,14 +74,14 @@
     "default": 130
   },
   "campus_lon": {
-    "description": "校区中心经度（拿不到打卡点时兜底用）",
+    "description": "校区中心经度（拿不到打卡点时兜底用，默认航空港校区）",
     "type": "float",
-    "default": 0
+    "default": 103.965939
   },
   "campus_lat": {
-    "description": "校区中心纬度（拿不到打卡点时兜底用）",
+    "description": "校区中心纬度（拿不到打卡点时兜底用，默认航空港校区）",
     "type": "float",
-    "default": 0
+    "default": 30.562634
   },
   "device": {
     "description": "设备指纹（会进请求头和风控字段）",

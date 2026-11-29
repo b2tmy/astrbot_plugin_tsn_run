@@ -1,6 +1,6 @@
 name: astrbot_plugin_tsn_run
-desc: 体适能校园跑自动打卡，挂在 AstrBot 上每天跑一趟，不用开 App 也不用输密码。
-help: 发送 /trhelp 查看命令，/tradd <别名> <学校代码> <refresh_token> 添加账号
-version: 1.0.0
+desc: 西南民族大学 体适能校园跑自动打卡。只写了这一所学校，换学校要自己改 tsn_mod/swun.py。
+help: 发送 /trhelp 查看命令，/tradd <别名> <refresh_token> 添加账号
+version: 1.1.0
 author: yg
 repo: local

@@ -1,14 +1,16 @@
-"""AstrBot 插件：体适能校园跑每日自动打卡。
+"""AstrBot 插件：西南民族大学 体适能校园跑每日自动打卡。
+
+只服务这一所学校，学校入口和 openId 写死在 tsn_mod/swun.py，换学校要自己改。
 
 命令一览（管理员命令会校验权限）：
   /trhelp                     查看全部命令
-  /tradd <别名> <学校代码> <refresh_token>   添加账号（会先验证 token）
+  /tradd <别名> <refresh_token>   添加账号（会先验证 token）
   /trlist                     列出账号与最近结果
   /trnow <别名|all>           立刻跑一次（后台执行，完成后再通知）
   /trstat <别名|all>          查询有效次数与里程
   /trset <别名> km=2.5 type=sun time=06:30 enable=false
+  /trtoken <别名> <refresh_token>  换新 token
   /trdel <别名>               删除账号
-  /trschool <关键词>          按名字查学校代码
   /trbind /trunbind           绑定/解绑自动结果通知会话
 """
 from __future__ import annotations
@@ -28,35 +30,36 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:  # AstrBot 以包形式加载
     from .common import cfg_get, mask, parse_kv, resolve_data_dir, rest_args
     from .store import AccountStore
+    from .tsn_mod import swun
     from .tsn_mod.scheduler import RunScheduler
-    from .tsn_mod.school import find_school, search_schools
     from .tsn_mod.sdk import TsnClient
     from .tsn_mod.service import RUN_TYPE_LABEL, TsnService
 except ImportError:  # 直接 python main.py 时
     from common import cfg_get, mask, parse_kv, resolve_data_dir, rest_args  # type: ignore
     from store import AccountStore  # type: ignore
+    from tsn_mod import swun  # type: ignore
     from tsn_mod.scheduler import RunScheduler  # type: ignore
-    from tsn_mod.school import find_school, search_schools  # type: ignore
     from tsn_mod.sdk import TsnClient  # type: ignore
     from tsn_mod.service import RUN_TYPE_LABEL, TsnService  # type: ignore
 
 PLUGIN_NAME = "astrbot_plugin_tsn_run"
 AUTHOR = "yg"
-DESC = "体适能校园跑每日自动打卡"
+DESC = "西南民族大学 体适能校园跑自动打卡"
 
-HELP_TEXT = """【体适能自动跑】
-/tradd <别名> <学校代码> <refresh_token>   添加账号
-   · 学校代码用 /trschool 查，例如 swun
-   · refresh_token 从浏览器登录后取（插件说明里有步骤）
+HELP_TEXT = f"""【{swun.SCHOOL_NAME} 体适能自动跑】
+/tradd <别名> <refresh_token>    添加账号
+   · refresh_token 从浏览器登录后取：
+     {swun.H5_LOGIN_URL}
+     F12 → Console → copy(localStorage.getItem('refreshToken'))
 /trlist                          账号列表
 /trnow <别名|all>                立即跑一次
 /trstat <别名|all>               查询有效次数
 /trset <别名> km=2.5 type=sun time=06:30 enable=false
 /trtoken <别名> <refresh_token>  换新 token（旧 token 失效时用）
 /trdel <别名>                    删除账号
-/trschool <关键词>               查学校代码
 /trbind /trunbind                绑定自动结果通知
-说明：默认每天按 time 自动跑一次，失败按配置间隔重试；只跑学校开放中的项目。"""
+说明：默认每天按 time 自动跑一次，失败按配置间隔重试；只跑学校开放中的项目。
+本插件只写死了 {swun.SCHOOL_NAME}（{swun.SCHOOL_CODE}），换学校要自己改 tsn_mod/swun.py。"""
 
 
 @register(PLUGIN_NAME, AUTHOR, DESC, "1.0.0")
@@ -87,8 +90,8 @@ class TsnRunPlugin(Star):
             "max_wait_seconds": float(cfg_get(self.config, "max_wait_seconds", 1200)),
             "path_shape": str(cfg_get(self.config, "path_shape", "oval")),
             "path_radius_m": float(cfg_get(self.config, "path_radius_m", 130)),
-            "campus_lon": cfg_get(self.config, "campus_lon", None),
-            "campus_lat": cfg_get(self.config, "campus_lat", None),
+            "campus_lon": cfg_get(self.config, "campus_lon", swun.CAMPUS_LON),
+            "campus_lat": cfg_get(self.config, "campus_lat", swun.CAMPUS_LAT),
             "device": cfg_get(self.config, "device", {}) or {},
             "request": cfg_get(self.config, "request", {}) or {},
         }
@@ -177,48 +180,28 @@ class TsnRunPlugin(Star):
         yield event.plain_result(HELP_TEXT)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("trschool")
-    async def trschool(self, event: AstrMessageEvent):
-        """按名字或代码模糊查学校代码，例如 /trschool 西南民族。"""
-        args = rest_args(event)
-        if not args:
-            yield event.plain_result("用法：/trschool <关键词>")
-            return
-        try:
-            rows = await search_schools(args[0])
-        except Exception as exc:
-            yield event.plain_result(f"查询失败：{exc}")
-            return
-        if not rows:
-            yield event.plain_result("没有匹配的学校")
-            return
-        lines = [f"{r['school_code']:<12} {r['school_name']}" for r in rows]
-        yield event.plain_result("学校代码：\n" + "\n".join(lines))
-
-    @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("tradd")
     async def tradd(self, event: AstrMessageEvent):
-        """添加账号：/tradd <别名> <学校代码> <refresh_token>"""
+        """添加账号：/tradd <别名> <refresh_token>"""
         self._refresh_settings()
         args = rest_args(event)
-        if len(args) < 3:
-            yield event.plain_result("用法：/tradd <别名> <学校代码> <refresh_token>")
+        if len(args) < 2:
+            yield event.plain_result("用法：/tradd <别名> <refresh_token>")
             return
-        name, school_code, refresh = args[0], args[1], args[2]
+        # 兼容老写法 /tradd <别名> <学校代码> <token>，但只认西南民族大学
+        if len(args) >= 3:
+            if args[1].strip().lower() != swun.SCHOOL_CODE:
+                yield event.plain_result(
+                    f"这个插件只支持{swun.SCHOOL_NAME}（{swun.SCHOOL_CODE}）。\n"
+                    f"要用别的学校，改 tsn_mod/swun.py 里的入口和 openId，并确认对方接口结构一致。")
+                return
+            name, refresh = args[0], args[2]
+        else:
+            name, refresh = args[0], args[1]
         if self.store.get(name):
             yield event.plain_result(f"别名已存在：{name}")
             return
-        try:
-            profile = await find_school(school_code)
-        except Exception as exc:
-            yield event.plain_result(f"查学校失败：{exc}")
-            return
-        if not profile:
-            yield event.plain_result(f"没有这个学校代码：{school_code}（用 /trschool 查）")
-            return
-        if str(profile.get("sys_type")) != "2":
-            yield event.plain_result("这个学校是私版系统，本插件只支持公版（sysType=2）")
-            return
+        profile = swun.profile()
         account = {
             "name": name,
             "school_code": profile["school_code"],
@@ -227,6 +210,8 @@ class TsnRunPlugin(Star):
             "open_id": profile["open_id"],
             "device_id": __import__("uuid").uuid4().hex,
             "refresh_token": refresh,
+            "campus_lon": swun.CAMPUS_LON,
+            "campus_lat": swun.CAMPUS_LAT,
         }
         client = None
         try:
