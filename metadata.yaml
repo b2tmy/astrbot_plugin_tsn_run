@@ -1,0 +1,6 @@
+name: astrbot_plugin_tsn_run
+desc: 体适能校园跑每日自动打卡：按学校合格线生成轨迹、自动提交，支持多账号与失败重试。
+help: 发送 /trhelp 查看全部命令；/tradd <别名> <学校代码> <refresh_token> 添加账号
+version: 1.0.0
+author: yg
+repo: local
