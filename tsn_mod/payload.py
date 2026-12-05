@@ -59,9 +59,9 @@ def adaptive_end_qualified_time(setting: Mapping[str, Any], distance_m: float) -
 def is_valid(setting: Mapping[str, Any], elapsed_s: float, distance_m: float, steps: int) -> bool:
     start_q = _as_int(setting.get("startQualifiedTime"), 0)
     end_q = adaptive_end_qualified_time(setting, distance_m)
-    ok_time = elapsed_s >= start_q * 60
-    if not ok_time and end_q != -1:
-        ok_time = elapsed_s <= end_q * 60
+    ok_time = start_q <= 0 or elapsed_s >= start_q * 60
+    if end_q != -1:
+        ok_time = ok_time and elapsed_s <= end_q * 60
     return bool(
         ok_time
         and distance_m >= total_range_meters(setting)
