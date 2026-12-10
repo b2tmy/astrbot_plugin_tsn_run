@@ -1,0 +1,19 @@
+# 运行产物
+data/
+dist/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 本地测试缓存
+tests/__pycache__/
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store
