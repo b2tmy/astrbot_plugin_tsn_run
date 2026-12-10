@@ -1,0 +1,6 @@
+name: astrbot_plugin_tsn_run
+desc: 西南民族大学 体适能校园跑自动打卡。用学号密码登录，自动换 token、失效自动重登。
+help: 发送 /trhelp 查看命令，/tradd <别名> <学号> <密码> 添加账号
+version: 1.2.0
+author: yg
+repo: local

@@ -1,0 +1,128 @@
+{
+  "scheduler_enabled": {
+    "description": "是否启用后台自动跑",
+    "type": "bool",
+    "default": true
+  },
+  "poll_interval_seconds": {
+    "description": "调度轮询间隔（秒）",
+    "type": "int",
+    "hint": "建议 30-120 秒",
+    "default": 60
+  },
+  "initial_time": {
+    "description": "账号未单独设置时使用的每日开跑时间",
+    "type": "string",
+    "hint": "格式 HH:MM，建议避开学校限定的开放时段边缘",
+    "default": "06:30"
+  },
+  "random_offset_minutes": {
+    "description": "每天在其前后随机浮动的分钟数",
+    "type": "int",
+    "hint": "填 10 表示 ±10 分钟内随机，避免每天同一秒开跑",
+    "default": 10
+  },
+  "retry_interval_minutes": {
+    "description": "失败后的重试间隔（分钟）",
+    "type": "int",
+    "default": 10
+  },
+  "retry_count": {
+    "description": "首次之后的连续重试次数",
+    "type": "int",
+    "default": 3
+  },
+  "fallback_times_csv": {
+    "description": "额外兜底时间，逗号分隔",
+    "type": "string",
+    "hint": "例如 12:30,18:30",
+    "default": "12:30,18:30"
+  },
+  "run_type": {
+    "description": "默认跑步项目",
+    "type": "string",
+    "hint": "morning 晨跑 / sun 阳光跑 / freedom 自由跑；学校没开的会自动改用开放中的项目",
+    "default": "sun"
+  },
+  "run_km": {
+    "description": "默认目标距离（公里）",
+    "type": "float",
+    "hint": "会取不小于学校 totalRange 的值",
+    "default": 2.0
+  },
+  "simulate_wait": {
+    "description": "是否等待跑完所需时间再提交",
+    "type": "bool",
+    "hint": "关闭后立即提交，时间戳仍然是完整的一次跑步，但提交时刻会很早",
+    "default": true
+  },
+  "max_wait_seconds": {
+    "description": "最长等待秒数",
+    "type": "float",
+    "hint": "超过这个时长就不再等待，直接提交",
+    "default": 1200
+  },
+  "path_shape": {
+    "description": "合成路径形状",
+    "type": "string",
+    "hint": "oval 椭圆环 / rect 圆角矩形环",
+    "default": "oval"
+  },
+  "path_radius_m": {
+    "description": "合成路径半径（米）",
+    "type": "float",
+    "default": 130
+  },
+  "campus_lon": {
+    "description": "校区中心经度（拿不到打卡点时兜底用，默认航空港校区）",
+    "type": "float",
+    "default": 103.965939
+  },
+  "campus_lat": {
+    "description": "校区中心纬度（拿不到打卡点时兜底用，默认航空港校区）",
+    "type": "float",
+    "default": 30.562634
+  },
+  "device": {
+    "description": "设备指纹（会进请求头和风控字段）",
+    "type": "object",
+    "items": {
+      "brand": {
+        "description": "品牌",
+        "type": "string",
+        "default": "Xiaomi"
+      },
+      "model": {
+        "description": "机型",
+        "type": "string",
+        "default": "2211133C"
+      },
+      "osver": {
+        "description": "Android 版本",
+        "type": "string",
+        "default": "16"
+      },
+      "a_list": {
+        "description": "CPU 架构",
+        "type": "string",
+        "default": "arm64-v8a"
+      }
+    }
+  },
+  "request": {
+    "description": "请求参数",
+    "type": "object",
+    "items": {
+      "timeout": {
+        "description": "HTTP 超时（秒）",
+        "type": "int",
+        "default": 20
+      },
+      "verify_ssl": {
+        "description": "是否校验 SSL 证书",
+        "type": "bool",
+        "default": false
+      }
+    }
+  }
+}
